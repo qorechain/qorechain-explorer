@@ -30,6 +30,7 @@ import { aqorToUqor, chargedFeeUqor, formatQor, timeAgo, truncateMiddle } from "
 const FEE_COLLECTOR = "qor17xpfvakm2amg962yls6f84z3kell8c5lyj5r7l";
 import { CARD, CopyValue, ErrorBanner, FactRow, Spinner } from "@/components/ui";
 import { Stepper } from "@/components/Pager";
+import { OtherNetworkHint } from "@/components/OtherNetworkHint";
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -187,6 +188,7 @@ export default function TxPage({
       </div>
 
       {error && <ErrorBanner message={`Transaction not found: ${error}. Hash: ${hash}`} />}
+      {error && <OtherNetworkHint kind="tx" id={hash} href={`/tx/${hash}`} />}
       {!error && !tx && <Spinner />}
 
       {tx && (

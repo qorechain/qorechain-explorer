@@ -59,7 +59,14 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
 
   const setNetwork = useCallback((id: NetworkId) => {
     document.cookie = `${NETWORK_COOKIE}=${id};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
-    window.location.reload();
+    // A ?network= link parameter would switch it straight back (proxy.ts), so drop it.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("network")) {
+      url.searchParams.delete("network");
+      window.location.replace(url.toString());
+    } else {
+      window.location.reload();
+    }
   }, []);
 
   return (

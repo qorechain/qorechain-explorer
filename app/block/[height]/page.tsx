@@ -12,6 +12,7 @@ import {
 } from "@/lib/chain";
 import { timeAgo, truncateMiddle } from "@/lib/format";
 import { CARD, CopyValue, ErrorBanner, FactRow, Spinner } from "@/components/ui";
+import { OtherNetworkHint } from "@/components/OtherNetworkHint";
 import { Stepper } from "@/components/Pager";
 
 export default function BlockPage({
@@ -67,6 +68,7 @@ export default function BlockPage({
       {error && (
         <ErrorBanner message={`Block not available: ${error}. It may not be minted yet on this network.`} />
       )}
+      {error && <OtherNetworkHint kind="block" id={height} href={`/block/${height}`} />}
       {!error && !block && <Spinner />}
 
       {block && (

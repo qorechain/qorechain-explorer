@@ -319,9 +319,30 @@ export function txSecurityTier(tx: TxSummary): TxSecurityTier {
     : "classical";
 }
 
+/**
+ * A transaction by its Cosmos hash or by the EVM hash (0x...) of an EVM-lane
+ * transaction. The node indexes ethereum_tx.ethereumTxHash in lower case.
+ */
 export async function fetchTx(hash: string): Promise<TxSummary> {
-  const r = await lcd<LcdTxResponse>(`cosmos/tx/v1beta1/txs/${hash}`);
-  return toTxSummary(r);
+  const h = hash.trim();
+  const hex = h.replace(/^0x/i, "");
+  if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error("Not a transaction hash (64 hex characters, with or without 0x)");
+  const byEvm = async (): Promise<TxSummary | null> => {
+    const found = await fetchTxs(`ethereum_tx.ethereumTxHash='0x${hex.toLowerCase()}'`, 1).catch(() => []);
+    return found[0] ?? null;
+  };
+  if (/^0x/i.test(h)) {
+    const t = await byEvm();
+    if (t) return t;
+    throw new Error("No EVM transaction with this hash on this network");
+  }
+  try {
+    return toTxSummary(await lcd<LcdTxResponse>(`cosmos/tx/v1beta1/txs/${hex.toUpperCase()}`));
+  } catch (e) {
+    const t = await byEvm();
+    if (t) return t;
+    throw e;
+  }
 }
 
 export async function fetchTxs(

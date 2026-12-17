@@ -495,7 +495,7 @@ export async function fetchTxNeighbours(
 /** Headline numbers for the explorer home, all derived from live chain state. */
 export interface NetworkStats {
   height: number;
-  /** Epoch derived from height: x/inflation has no query endpoint yet. */
+  /** Epoch number and bounds from x/inflation epoch_info; derived from height only if that query fails. */
   epoch: number;
   epochLength: number;
   epochFirstBlock: number;
@@ -514,7 +514,37 @@ export interface NetworkStats {
   jailedCount: number;
 }
 
+/** Fallback epoch length, used only when epoch_info cannot be read. */
 const EPOCH_LENGTH = 43200;
+
+export interface EpochInfoResponse {
+  current_epoch?: string;
+  block_start?: string;
+  next_epoch_height?: string;
+}
+
+/**
+ * Epoch number and bounds as the chain reports them. The chain's epoch counter
+ * and start block are not floor(height / 43200) (testnet drifted after
+ * upgrades), so the height formula is kept only as a fallback for a missing or
+ * malformed answer.
+ */
+export function resolveEpoch(
+  height: number,
+  info: EpochInfoResponse | null,
+): { epoch: number; first: number; length: number; source: "chain" | "height" } {
+  const epoch = Number(info?.current_epoch);
+  const first = Number(info?.block_start);
+  const next = Number(info?.next_epoch_height);
+  if (
+    Number.isSafeInteger(epoch) && Number.isSafeInteger(first) && Number.isSafeInteger(next) &&
+    epoch >= 0 && first >= 0 && next > first && height >= first
+  ) {
+    return { epoch, first, length: next - first, source: "chain" };
+  }
+  const e = Math.floor(height / EPOCH_LENGTH);
+  return { epoch: e, first: e * EPOCH_LENGTH, length: EPOCH_LENGTH, source: "height" };
+}
 
 /**
  * One pass over the endpoints the home page needs.
@@ -529,7 +559,7 @@ export async function fetchNetworkStats(): Promise<NetworkStats> {
   const backCount = 500;
   const back = Math.max(1, height - backCount);
 
-  const [older, txHead, throughput, pool, supply, vals] = await Promise.all([
+  const [older, txHead, throughput, pool, supply, vals, epochInfo] = await Promise.all([
     fetchBlock(String(back)).catch(() => null),
     lcd<{ total?: string }>(
       `cosmos/tx/v1beta1/txs?query=${encodeURIComponent("tx.height>0")}&order_by=ORDER_BY_DESC&limit=1`,
@@ -550,6 +580,7 @@ export async function fetchNetworkStats(): Promise<NetworkStats> {
     }>("cosmos/staking/v1beta1/validators?pagination.limit=300").catch(() => ({
       validators: [] as Array<{ jailed: boolean; tokens: string }>,
     })),
+    lcd<EpochInfoResponse>("qorechain/inflation/v1/epoch_info").catch(() => null),
   ]);
 
   const blockSeconds =
@@ -559,10 +590,12 @@ export async function fetchNetworkStats(): Promise<NetworkStats> {
         (height - back)
       : 0;
 
-  const epoch = Math.floor(height / EPOCH_LENGTH);
-  const epochFirstBlock = epoch * EPOCH_LENGTH;
-  const epochLastBlock = epochFirstBlock + EPOCH_LENGTH - 1;
-  const into = height - epochFirstBlock;
+  const ep = resolveEpoch(height, epochInfo);
+  const epoch = ep.epoch;
+  const epochLength = ep.length;
+  const epochFirstBlock = ep.first;
+  const epochLastBlock = epochFirstBlock + epochLength - 1;
+  const into = Math.min(height - epochFirstBlock, epochLength);
 
   const delinquent = (vals.validators ?? [])
     .filter((v) => v.jailed)
@@ -571,11 +604,11 @@ export async function fetchNetworkStats(): Promise<NetworkStats> {
   return {
     height,
     epoch,
-    epochLength: EPOCH_LENGTH,
+    epochLength,
     epochFirstBlock,
     epochLastBlock,
-    epochProgress: into / EPOCH_LENGTH,
-    epochSecondsRemaining: blockSeconds > 0 ? (EPOCH_LENGTH - into) * blockSeconds : 0,
+    epochProgress: into / epochLength,
+    epochSecondsRemaining: blockSeconds > 0 ? (epochLength - into) * blockSeconds : 0,
     blockSeconds,
     totalTxs: Number(txHead.total ?? 0),
     // MESSAGES (operations) per second over the last 500 blocks, not

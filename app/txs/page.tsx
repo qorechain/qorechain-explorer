@@ -2,7 +2,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { useSearchParams } from "next/navigation";
 import { Zap } from "lucide-react";
 
@@ -21,6 +21,7 @@ function TxsInner() {
 
   const [txs, setTxs] = useState<TxSummary[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [windowFrom, setWindowFrom] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,6 +34,7 @@ function TxsInner() {
         if (cancelled) return;
         setTxs(r.txs);
         setTotal(r.total);
+        setWindowFrom(r.windowFrom);
       })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -48,6 +50,12 @@ function TxsInner() {
 
       {error && <ErrorBanner message={`Transactions unavailable: ${error}`} />}
       {!error && txs === null && <Spinner />}
+      {txs && windowFrom > 0 && (
+        <p className="text-sm text-slate-500">
+          Showing transactions after block {windowFrom.toLocaleString()}. The node does not list more
+          than 100,000 transactions in one search; open a block or an address for older ones.
+        </p>
+      )}
 
       {txs && (
         <div className={`${CARD} overflow-hidden`}>

@@ -7,7 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE } from "@/lib/registry";
+import { getNetwork, networkIdFrom } from "@/lib/registry";
 import { lcdTarget } from "@/lib/lcdTarget";
 import { isTxListPath, slimTxList } from "@/lib/slimTxList";
 
@@ -23,7 +23,7 @@ export async function GET(
 ) {
   const { path } = await params;
   const net = getNetwork(
-    getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value),
+    networkIdFrom(req),
   );
   // Segment-safe target: the allowlist is checked on the URL actually fetched.
   const target = lcdTarget(net.rest, path, new URL(req.url).search);

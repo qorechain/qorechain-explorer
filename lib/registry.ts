@@ -101,5 +101,39 @@ export function getActiveNetworkId(cookieVal?: string | null): NetworkId {
   return isNetworkId(cookieVal) ? cookieVal : DEFAULT_NETWORK;
 }
 
+/** URL parameter that selects testnet; mainnet URLs carry no parameter. */
+export const NETWORK_PARAM = "network";
+/** Header the explorer's own pages send on /api calls: the network of the tab. */
+export const NETWORK_HEADER = "x-qore-network";
+
+/**
+ * Network for an /api request: the calling tab's network (header) first, so a
+ * testnet tab and a mainnet tab open side by side never read each other's
+ * data; the cookie only for callers that send no header.
+ */
+export function networkIdFrom(req: {
+  headers: { get(name: string): string | null };
+  cookies: { get(name: string): { value: string } | undefined };
+}): NetworkId {
+  const h = req.headers.get(NETWORK_HEADER);
+  if (isNetworkId(h)) return h;
+  return getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value);
+}
+
+/** Network named by a URL's search string: `?network=testnet` (or `test`) is testnet, anything else mainnet. */
+export function networkIdFromSearch(search: string): NetworkId {
+  const v = new URLSearchParams(search).get(NETWORK_PARAM)?.toLowerCase();
+  return v === "testnet" || v === "test" ? "testnet" : "mainnet";
+}
+
+/** `href` for the given network: internal paths get `?network=testnet` on testnet, none on mainnet. */
+export function withNetwork(href: string, id: NetworkId): string {
+  if (!href.startsWith("/") || href.startsWith("//") || href.startsWith("/api/")) return href;
+  const u = new URL(href, "http://x");
+  if (id === "testnet") u.searchParams.set(NETWORK_PARAM, "testnet");
+  else u.searchParams.delete(NETWORK_PARAM);
+  return u.pathname + u.search + u.hash;
+}
+
 export const DASHBOARD_ORIGIN =
   process.env.NEXT_PUBLIC_DASHBOARD_ORIGIN || "https://dashboard.qorechain.io";

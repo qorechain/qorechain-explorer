@@ -8,9 +8,12 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 
 import { searchRoute } from "@/lib/format";
+import { useNetwork } from "@/lib/network-provider";
+import { withNetwork } from "@/lib/registry";
 
 export function SearchBar() {
   const router = useRouter();
+  const { networkId } = useNetwork();
   const [term, setTerm] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -20,14 +23,14 @@ export function SearchBar() {
       const route = searchRoute(term);
       if (route) {
         setError(null);
-        router.push(route);
+        router.push(withNetwork(route, networkId));
       } else {
         setError(
           "Enter a block height, a transaction hash, or a qor1… / 0x… address",
         );
       }
     },
-    [term, router],
+    [term, router, networkId],
   );
 
   return (

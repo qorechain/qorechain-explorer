@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE } from "@/lib/registry";
+import { getNetwork, networkIdFrom } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "method not allowed" }, { status: 400 });
   }
   const net = getNetwork(
-    getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value),
+    networkIdFrom(req),
   );
   if (!net.svmRpc) {
     return NextResponse.json(

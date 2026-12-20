@@ -2,7 +2,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { Boxes, Landmark, ShieldCheck, Wallet } from "lucide-react";
 
 import {

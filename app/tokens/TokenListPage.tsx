@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { Coins } from "lucide-react";
 
 import { fetchTokenList, type DenomSupply } from "@/lib/chain";

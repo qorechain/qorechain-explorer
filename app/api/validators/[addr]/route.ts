@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE } from "@/lib/registry";
+import { getNetwork, networkIdFrom } from "@/lib/registry";
 import { consensusAddress, isValoper, valoperToAccount } from "@/lib/valcons";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +74,7 @@ export async function GET(
   ctx: { params: Promise<{ addr: string }> },
 ) {
   const { addr } = await ctx.params;
-  const netId = getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value);
+  const netId = networkIdFrom(req);
   const net = getNetwork(netId);
   // The address goes into the LCD path, so only a well-formed operator address
   // of the active network is accepted (QSR-2026-0652).

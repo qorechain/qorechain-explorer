@@ -6,7 +6,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { useTheme } from "next-themes";
 import { BookOpen, ExternalLink, Moon, Sun } from "lucide-react";
 

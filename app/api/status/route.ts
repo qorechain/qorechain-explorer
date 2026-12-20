@@ -7,12 +7,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE } from "@/lib/registry";
+import { getNetwork, networkIdFrom } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const networkId = getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value);
+  const networkId = networkIdFrom(req);
   const net = getNetwork(networkId);
   try {
     const res = await fetch(`${net.rpc}/status`, {

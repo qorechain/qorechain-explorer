@@ -2,7 +2,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { useSearchParams } from "next/navigation";
 import { Boxes } from "lucide-react";
 

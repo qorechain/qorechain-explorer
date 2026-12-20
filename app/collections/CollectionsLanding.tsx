@@ -1,5 +1,5 @@
 ///// Date : 2026-08-18 | Changes : Graceful landing for collection/NFT links (SCRUM-223 — iOS wallet linked a 404) | Who : Liviu Epure
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { Images } from "lucide-react";
 
 export function CollectionsLanding() {

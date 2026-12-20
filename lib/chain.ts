@@ -73,7 +73,33 @@ export interface TxSummary {
   raw: unknown;
 }
 
+/**
+ * v3.3.0 nodes run at most a few tx event searches at once and refuse the rest
+ * ("already running N transaction event searches"). This tab runs its searches
+ * one at a time, and a refused search is retried after a short pause.
+ */
+const isSearchBusy = (e: unknown) =>
+  e instanceof Error && /already running \d+ transaction event searches/i.test(e.message);
+const isTxSearch = (path: string) => path.startsWith("cosmos/tx/v1beta1/txs?");
+let searchChain: Promise<unknown> = Promise.resolve();
+
 async function lcd<T>(path: string): Promise<T> {
+  if (!isTxSearch(path)) return lcdOnce<T>(path);
+  const run = searchChain.then(async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await lcdOnce<T>(path);
+      } catch (e) {
+        if (!isSearchBusy(e) || attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1) + Math.random() * 400));
+      }
+    }
+  });
+  searchChain = run.catch(() => undefined);
+  return run;
+}
+
+async function lcdOnce<T>(path: string): Promise<T> {
   const res = await fetch(`/api/lcd/${path}`, { cache: "no-store" });
   // An empty or non-JSON body (e.g. a platform 413) must surface as an error,
   // never as an empty list.
@@ -351,8 +377,8 @@ export async function fetchTxs(
 ): Promise<TxSummary[]> {
   // The Cosmos tx service honours the top-level `limit` param; `pagination.limit`
   // is ignored here and returns a full 100-tx page, so we must use `limit`.
-  const r = await lcd<{ txs: LcdTxResponse["tx"][]; tx_responses: LcdTxResponse["tx_response"][] }>(
-    `cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&order_by=ORDER_BY_DESC&limit=${limit}`,
+  const r = await searchNewest<LcdTxList>(query, limit, (q) =>
+    `cosmos/tx/v1beta1/txs?query=${encodeURIComponent(q)}&order_by=ORDER_BY_DESC&limit=${limit}`,
   );
   const txs = (r.tx_responses ?? []).slice(0, limit);
   return txs.map((resp, i) =>
@@ -360,10 +386,96 @@ export async function fetchTxs(
   );
 }
 
+/**
+ * The node (v3.3.0 and later) refuses a tx search that matches more than
+ * 100,000 transactions and asks for a height range. Busy chains pass that with
+ * "everything" or a busy sender, so such a query is retried over a window of
+ * recent heights, widened until it holds enough rows and narrowed while it is
+ * still refused.
+ */
+export const isTooMany = (e: unknown) =>
+  e instanceof Error && /too many results/i.test(e.message);
+
+const NEWEST_MAX_TRIES = 10;
+
+/** Whether this network's node refused the whole-chain search (per tab session). */
+const CAPPED_KEY = () =>
+  `qore-everything-capped:${typeof window === "undefined" ? "" : window.location.search.includes("network=testnet") ? "testnet" : "mainnet"}`;
+export function everythingCapped(): boolean {
+  try {
+    return sessionStorage.getItem(CAPPED_KEY()) === "1";
+  } catch {
+    return false;
+  }
+}
+function markEverythingCapped() {
+  try {
+    sessionStorage.setItem(CAPPED_KEY(), "1");
+  } catch {
+    /* private mode: ask again next time */
+  }
+}
+
+/** Latest height, for windowing. */
+async function tipHeight(): Promise<number> {
+  const t = await lcd<{ height: string }>("cosmos/base/node/v1beta1/status");
+  return Number(t.height);
+}
+
+/** `query` restricted to heights above `from` (no restriction when from <= 0). */
+const windowed = (query: string | null, from: number) => {
+  const range = from > 0 ? `tx.height>${from}` : "tx.height>0";
+  return query && query !== "tx.height>0" ? `${query} AND ${range}` : range;
+};
+
+/**
+ * Runs `path(query)`; when the node refuses it as too broad, runs it over the
+ * newest heights instead, so that at least `needed` rows come back when the
+ * chain has them. Returns the response plus the window start (0 = whole chain).
+ */
+async function searchNewest<T extends { tx_responses?: unknown[]; total?: string }>(
+  query: string,
+  needed: number,
+  path: (q: string) => string,
+): Promise<T & { windowFrom: number }> {
+  // Once this tab has seen "everything" refused, it is not asked unbounded
+  // again: it would rank up to the node's cap only to be refused once more.
+  const everything = query === "tx.height>0";
+  if (!everything || !everythingCapped()) {
+    try {
+      return { ...(await lcd<T>(path(query))), windowFrom: 0 };
+    } catch (e) {
+      if (!isTooMany(e)) throw e;
+      if (everything) markEverythingCapped();
+    }
+  }
+  const tip = await tipHeight();
+  let span = everything ? 2_000 : 20_000;
+  let best: (T & { windowFrom: number }) | null = null;
+  for (let i = 0; i < NEWEST_MAX_TRIES; i++) {
+    const from = Math.max(0, tip - span);
+    try {
+      const r = await lcd<T>(path(windowed(query, from)));
+      best = { ...r, windowFrom: from };
+      const have = Number(r.total ?? r.tx_responses?.length ?? 0);
+      if (have >= needed || from === 0) return best;
+      span *= 8;
+    } catch (e) {
+      if (!isTooMany(e)) throw e;
+      if (best) return best; // the previous, narrower window was the widest allowed
+      span = Math.max(1, Math.floor(span / 4));
+    }
+  }
+  if (best) return best;
+  throw new Error("the transaction search is too broad for this node");
+}
+
 /** One page of transactions, plus the chain-wide total so a pager can size itself. */
 export interface TxPage {
   txs: TxSummary[];
   total: number;
+  /** Lowest height covered (exclusive) when the node capped the search; 0 = whole chain. */
+  windowFrom: number;
 }
 
 type LcdTxList = {
@@ -372,8 +484,8 @@ type LcdTxList = {
   total?: string;
 };
 
-const txListPath = (limit: number, page: number) =>
-  `cosmos/tx/v1beta1/txs?query=${encodeURIComponent("tx.height>0")}` +
+const txListPath = (limit: number, page: number, query = "tx.height>0") =>
+  `cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}` +
   `&order_by=ORDER_BY_DESC&limit=${limit}&page=${page}`;
 
 /** The node refuses a response above its gRPC message cap (10 MB). Batch
@@ -397,11 +509,21 @@ export const TX_PAGE_CHUNK = 10;
  * sub-pages (p-1)*L/C + 1 … p*L/C of size C) and joined in order.
  */
 export async function fetchTxPage(page = 1, limit = 100): Promise<TxPage> {
+  // Which query to page through: the whole chain, or the newest heights when the
+  // node caps the whole-chain search (enough of them to reach this page).
+  const head = await searchNewest<LcdTxList>("tx.height>0", page * limit, (q) => txListPath(limit, page, q))
+    .catch(async (e) => {
+      if (!isTooLarge(e)) throw e;
+      // Too large as one page: size the window with a 1-row probe instead.
+      const probe = await searchNewest<LcdTxList>("tx.height>0", page * limit, (q) => txListPath(1, 1, q));
+      return { ...probe, txs: [], tx_responses: [], oversize: true } as LcdTxList & { windowFrom: number; oversize: true };
+    });
+  const query = windowed(null, head.windowFrom);
   let parts: LcdTxList[];
-  try {
-    parts = [await lcd<LcdTxList>(txListPath(limit, page))];
-  } catch (e) {
-    if (!isTooLarge(e) || limit <= TX_PAGE_CHUNK || limit % TX_PAGE_CHUNK !== 0) throw e;
+  if (!("oversize" in head)) {
+    parts = [head];
+  } else {
+    if (limit <= TX_PAGE_CHUNK || limit % TX_PAGE_CHUNK !== 0) throw new Error("transaction page too large");
     const per = limit / TX_PAGE_CHUNK;
     const first = (page - 1) * per + 1;
     parts = [];
@@ -409,7 +531,7 @@ export async function fetchTxPage(page = 1, limit = 100): Promise<TxPage> {
     for (let i = 0; i < per; i += 5) {
       const batch = await Promise.all(
         Array.from({ length: Math.min(5, per - i) }, (_, k) =>
-          lcd<LcdTxList>(txListPath(TX_PAGE_CHUNK, first + i + k)),
+          lcd<LcdTxList>(txListPath(TX_PAGE_CHUNK, first + i + k, query)),
         ),
       );
       parts.push(...batch);
@@ -419,7 +541,7 @@ export async function fetchTxPage(page = 1, limit = 100): Promise<TxPage> {
   const txs = parts.flatMap((r) =>
     (r.tx_responses ?? []).map((resp, i) => toTxSummary({ tx: r.txs[i], tx_response: resp })),
   );
-  return { txs, total: Number(parts[0]?.total ?? txs.length) };
+  return { txs, total: Number(head.total ?? parts[0]?.total ?? txs.length), windowFrom: head.windowFrom };
 }
 
 /**
@@ -504,6 +626,8 @@ export interface NetworkStats {
   epochSecondsRemaining: number;
   blockSeconds: number; // measured, not assumed
   totalTxs: number;
+  /** True when the node refused to count them all; totalTxs is then a lower bound. */
+  totalTxsCapped: boolean;
   /** Messages per second; null when the count could not be made (never a fake 0). */
   tps: number | null;
   bonded: string;
@@ -561,9 +685,17 @@ export async function fetchNetworkStats(): Promise<NetworkStats> {
 
   const [older, txHead, throughput, pool, supply, vals, epochInfo] = await Promise.all([
     fetchBlock(String(back)).catch(() => null),
-    lcd<{ total?: string }>(
-      `cosmos/tx/v1beta1/txs?query=${encodeURIComponent("tx.height>0")}&order_by=ORDER_BY_DESC&limit=1`,
-    ).catch(() => ({ total: "0" })),
+    // v3.3.0 nodes refuse to count past 100,000: show "100,000+" instead of 0.
+    (everythingCapped()
+      ? Promise.resolve({ total: "100000", capped: true })
+      : lcd<{ total?: string }>(
+          `cosmos/tx/v1beta1/txs?query=${encodeURIComponent("tx.height>0")}&order_by=ORDER_BY_DESC&limit=1`,
+        )
+          .then((r) => ({ total: r.total ?? "0", capped: false }))
+          .catch((e) => {
+            if (isTooMany(e)) markEverythingCapped();
+            return { total: isTooMany(e) ? "100000" : "0", capped: isTooMany(e) };
+          })),
     // Messages in the window, counted server-side and cached (app/api/throughput).
     fetch("/api/throughput", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -611,6 +743,7 @@ export async function fetchNetworkStats(): Promise<NetworkStats> {
     epochSecondsRemaining: blockSeconds > 0 ? (epochLength - into) * blockSeconds : 0,
     blockSeconds,
     totalTxs: Number(txHead.total ?? 0),
+    totalTxsCapped: txHead.capped,
     // MESSAGES (operations) per second over the last 500 blocks, not
     // transactions: a tx carrying 250 MsgSend counts 250 (owner's decision,
     // 2026-11-13). Nothing is excluded, batch tests included. On a quiet chain

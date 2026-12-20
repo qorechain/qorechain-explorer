@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { FileCode2 } from "lucide-react";
 
 import { fetchWasmCodes, type WasmCodeInfo } from "@/lib/chain";

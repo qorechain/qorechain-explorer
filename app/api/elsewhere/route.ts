@@ -10,7 +10,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE, type NetworkId } from "@/lib/registry";
+import { getNetwork, type NetworkId , networkIdFrom } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
   const headers = { "Cache-Control": "no-store" };
   if (!paths) return NextResponse.json({ error: "bad request" }, { status: 400, headers });
 
-  const current = getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value);
+  const current = networkIdFrom(req);
   const other: NetworkId = current === "mainnet" ? "testnet" : "mainnet";
   const net = getNetwork(other);
   const rest = net.rest.replace(/\/+$/, "");

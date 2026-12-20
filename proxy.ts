@@ -1,28 +1,28 @@
 /**
- * Network from the link: `?network=testnet` (or `mainnet`, or the short
- * `test` / `main`) picks the network for this request and keeps it in the
- * `qore-network` cookie, so a shared testnet link opens on testnet in any
- * browser. Without the parameter nothing changes: the cookie decides, and
- * mainnet is the default.
+ * The URL decides the network. A plain URL is mainnet; testnet pages carry
+ * `?network=testnet` (the short `test` also works), so a testnet link always
+ * says so and always opens on testnet. `?network=mainnet` (or `main`) is
+ * redirected to the plain URL.
  *
- * The cookie is rewritten on the incoming request as well, so the server
- * render and the first /api calls already see the chosen network.
+ * The `qore-network` cookie is kept equal to the page's network on every page
+ * request, so the server render and callers that send no network header see
+ * the same network as the URL.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 
 const COOKIE = "qore-network"; // = NETWORK_COOKIE in lib/registry.ts
-const ALIASES: Record<string, "testnet" | "mainnet"> = {
-  testnet: "testnet",
-  test: "testnet",
-  mainnet: "mainnet",
-  main: "mainnet",
-};
+const PARAM = "network"; // = NETWORK_PARAM in lib/registry.ts
 
 export function proxy(req: NextRequest) {
-  const raw = req.nextUrl.searchParams.get("network");
-  const want = raw ? ALIASES[raw.toLowerCase()] : undefined;
-  if (!want || req.cookies.get(COOKIE)?.value === want) return NextResponse.next();
+  const raw = req.nextUrl.searchParams.get(PARAM)?.toLowerCase();
+  if (raw === "mainnet" || raw === "main") {
+    const url = req.nextUrl.clone();
+    url.searchParams.delete(PARAM);
+    return NextResponse.redirect(url, 308);
+  }
+  const want = raw === "testnet" || raw === "test" ? "testnet" : "mainnet";
+  if (req.cookies.get(COOKIE)?.value === want) return NextResponse.next();
 
   req.cookies.set(COOKIE, want);
   const res = NextResponse.next({ request: { headers: req.headers } });

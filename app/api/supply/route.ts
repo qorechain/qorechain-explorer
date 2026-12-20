@@ -19,7 +19,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE } from "@/lib/registry";
+import { getNetwork, networkIdFrom } from "@/lib/registry";
 import { ALLOCATION_ADDRESSES, PROTOCOL_MODULE_NAMES } from "@/lib/allocations";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,7 @@ const sumUqor = (coins: Array<{ denom: string; amount: string }> | undefined) =>
   (coins ?? []).reduce((a, c) => (c.denom === UQOR ? a + BigInt(c.amount) : a), 0n);
 
 export async function GET(req: NextRequest) {
-  const netId = getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value);
+  const netId = networkIdFrom(req);
   const net = getNetwork(netId);
 
   const hit = cache.get(netId);

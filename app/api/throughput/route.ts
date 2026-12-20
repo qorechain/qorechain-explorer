@@ -21,7 +21,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { getActiveNetworkId, getNetwork, NETWORK_COOKIE } from "@/lib/registry";
+import { getNetwork, networkIdFrom } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -100,7 +100,7 @@ async function compute(rest: string): Promise<Throughput> {
 }
 
 export async function GET(req: NextRequest) {
-  const netId = getActiveNetworkId(req.cookies.get(NETWORK_COOKIE)?.value);
+  const netId = networkIdFrom(req);
   const net = getNetwork(netId);
 
   const hit = cache.get(netId);

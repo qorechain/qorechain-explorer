@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import {
   AppWindow,
   ArrowLeftRight,
@@ -371,7 +371,7 @@ export default function HomePage() {
 
         <StatPanel
           label="Network (Transactions)"
-          value={stats ? stats.totalTxs.toLocaleString() : "—"}
+          value={stats ? `${stats.totalTxs.toLocaleString()}${stats.totalTxsCapped ? "+" : ""}` : "—"}
           rows={[
             {
               k: "Block Height",

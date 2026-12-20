@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { ShieldCheck, ShieldAlert, Users } from "lucide-react";
 
 import { formatQor, truncateMiddle } from "@/lib/format";

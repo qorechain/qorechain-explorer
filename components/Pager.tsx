@@ -1,7 +1,7 @@
 ///// Date : 2026-08-26 | Changes : Shared pager + prev/next stepper (SCRUM-241) | Who : Liviu Epure
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/NetLink";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const BTN =

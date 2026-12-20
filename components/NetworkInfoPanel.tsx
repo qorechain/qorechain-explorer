@@ -7,11 +7,13 @@
 import { BookOpen, Globe, Info, Layers, ShieldCheck } from "lucide-react";
 
 import { useNetwork } from "@/lib/network-provider";
+import { useSvmExecution } from "@/lib/useSvmExecution";
 import { DOCS_LINK_GROUPS, docsUrl } from "@/lib/docs-links";
 import { CARD, CopyValue, FactRow } from "@/components/ui";
 
 export function NetworkInfoPanel() {
   const { network } = useNetwork();
+  const svmExecution = useSvmExecution();
   const data = network.data;
 
   const endpoints: Array<{ label: string; value: string | null }> = [
@@ -78,9 +80,12 @@ export function NetworkInfoPanel() {
           </FactRow>
         ))}
         <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-          SVM writes are disabled at the public edge — state changes go through
-          the chain (relayed transactions). See the API reference below for
-          available methods.
+          {svmExecution === "closed"
+            ? "SVM execution is closed on this network until a governance vote opens it; the SVM endpoint answers reads only."
+            : svmExecution === "open"
+            ? "SVM writes are disabled at the public edge: state changes go through the chain (relayed transactions)."
+            : "The SVM endpoint answers reads."}{" "}
+          See the API reference below for available methods.
         </p>
       </div>
 

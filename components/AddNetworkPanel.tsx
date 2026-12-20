@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { useNetwork } from "@/lib/network-provider";
+import { useSvmExecution } from "@/lib/useSvmExecution";
 import { DASHBOARD_ORIGIN } from "@/lib/registry";
 import {
   addCosmosChain,
@@ -55,6 +56,7 @@ const EVM_WALLET_LABELS: Record<string, string> = {
 
 export function AddNetworkPanel() {
   const { network, networkId } = useNetwork();
+  const svmExecution = useSvmExecution();
   const [providers, setProviders] = useState<DetectedProviders | null>(null);
   const [action, setAction] = useState<ActionState>({ kind: "idle" });
   const [wcQr, setWcQr] = useState<string | null>(null);
@@ -193,16 +195,23 @@ export function AddNetworkPanel() {
               Set as a custom RPC in Solflare, Backpack, or Phantom developer
               settings. Your SVM address is your account&apos;s 20 bytes,
               base58-encoded — the same balance as your qor1… / 0x… address.
-              Linking Phantom as an account authenticator happens in the{" "}
-              <a
-                href={`${DASHBOARD_ORIGIN}/wallet`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="cursor-pointer inline-flex items-center gap-0.5 text-emerald-600 hover:underline dark:text-emerald-400"
-              >
-                dashboard <ExternalLink className="h-3 w-3" />
-              </a>
-              .
+              {svmExecution === "open" && (
+                <>
+                  {" "}Linking Phantom as an account authenticator happens in the{" "}
+                  <a
+                    href={`${DASHBOARD_ORIGIN}/wallet`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cursor-pointer inline-flex items-center gap-0.5 text-emerald-600 hover:underline dark:text-emerald-400"
+                  >
+                    dashboard <ExternalLink className="h-3 w-3" />
+                  </a>
+                  .
+                </>
+              )}
+              {svmExecution === "closed" && (
+                <> Sending from an SVM wallet is closed on this network until a governance vote opens it.</>
+              )}
             </p>
           </div>
         ) : (

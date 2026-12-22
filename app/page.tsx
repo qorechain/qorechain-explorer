@@ -304,6 +304,14 @@ export default function HomePage() {
 
       <SearchBar />
 
+      <Link
+        href="/tools/check"
+        className="flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-5 py-3 text-sm transition-colors hover:bg-emerald-500/10"
+      >
+        <span className="text-slate-700 dark:text-slate-200">Find out whether a transaction would fail before you sign it.</span>
+        <span className="font-semibold text-emerald-600 dark:text-emerald-400">Check a transaction</span>
+      </Link>
+
       {status && !status.ok && (
         <ErrorBanner
           message={`The ${network.label.toLowerCase()} public endpoints are not reachable right now (${status.error ?? "unknown error"}). Data will appear as soon as they respond.`}

@@ -21,6 +21,7 @@ const ALLOWED_METHODS = new Set([
   "eth_getTransactionByHash",
   "eth_getTransactionReceipt",
   "eth_call",
+  "eth_estimateGas",
   "net_version",
 ]);
 

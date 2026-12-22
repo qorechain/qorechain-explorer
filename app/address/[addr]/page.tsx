@@ -1,20 +1,21 @@
-///// Date : 2026-11-13 | Changes : Address page — batch txs shown as "MsgSend ×N"; a failed tx lookup shows an error, not an empty list | Who : Liviu Epure
+///// Date : 2026-12-22 | Changes : Address page — stake, rewards, tokens, received transactions, CSV, quantum-safe key, saved name | Who : Liviu Epure
 "use client";
 
 import { use, useEffect, useState } from "react";
-import Link from "@/components/NetLink";
 import { Boxes, Landmark, ShieldCheck, Wallet } from "lucide-react";
 
 import {
   evmCall,
   fetchAccountInfo,
   fetchBankBalance,
-  fetchTxs,
-  messageLabel,
   svmCall,
-  type TxSummary,
 } from "@/lib/chain";
-import { formatQor, timeAgo, truncateMiddle } from "@/lib/format";
+import { formatQor, truncateMiddle } from "@/lib/format";
+import Link from "@/components/NetLink";
+import { HoldingsCards, History, SaveAddress } from "@/components/AccountDetails";
+import { ProtectionCard } from "@/components/ProtectionCard";
+import { SECONDARY } from "@/components/form";
+import { useLabels } from "@/lib/labels";
 import { useNetwork } from "@/lib/network-provider";
 import {
   bech32FromEvmAddress,
@@ -37,19 +38,16 @@ export default function AddressPage({
 }) {
   const { addr } = use(params);
   const { network } = useNetwork();
+  const { labels } = useLabels();
   const [error, setError] = useState<string | null>(null);
   const [qorAddress, setQorAddress] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
   const [account, setAccount] = useState<{ accountNumber: string; sequence: string } | null>(null);
-  const [txs, setTxs] = useState<TxSummary[] | null>(null);
-  const [txsError, setTxsError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    setTxsError(null);
     setBalances(null);
-    setTxs(null);
     try {
       const decoded = decodeURIComponent(addr);
       const qor = decoded.startsWith("0x")
@@ -60,7 +58,7 @@ export default function AddressPage({
       setQorAddress(qor);
 
       const load = async () => {
-        const [uqor, acc, wei, lamports, list] = await Promise.all([
+        const [uqor, acc, wei, lamports] = await Promise.all([
           // null (not "0") when the LCD is unreachable — zeros would lie.
           fetchBankBalance(qor).catch(() => null),
           fetchAccountInfo(qor),
@@ -70,15 +68,10 @@ export default function AddressPage({
           svmCall<{ value: number | string }>("getBalance", [svmAddressFromBech32(qor)])
             .then((r) => String(r.value))
             .catch(() => null),
-          fetchTxs(`message.sender='${qor}'`, 10).catch((e) => {
-            if (!cancelled) setTxsError(e instanceof Error ? e.message : String(e));
-            return [] as TxSummary[];
-          }),
         ]);
         if (cancelled) return;
         setBalances({ uqor, wei, lamports });
         setAccount(acc);
-        setTxs(list);
       };
       load();
     } catch (e) {
@@ -108,9 +101,18 @@ export default function AddressPage({
 
   return (
     <div className="space-y-6 pb-8">
-      <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-        <Wallet className="h-6 w-6 text-emerald-500" /> Account
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="flex min-w-0 items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          <Wallet className="h-6 w-6 shrink-0 text-emerald-500" />
+          <span className="truncate">{(qorAddress && labels[qorAddress]) || "Account"}</span>
+        </h1>
+        {qorAddress && !moduleLabel(qorAddress) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <SaveAddress address={qorAddress} />
+            <Link href={`/tools/permissions?address=${qorAddress}`} className={SECONDARY}>Who can use these funds</Link>
+          </div>
+        )}
+      </div>
 
       {qorAddress && moduleLabel(qorAddress) && (
         <div className="flex items-start gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm text-sky-700 dark:text-sky-300">
@@ -131,6 +133,8 @@ export default function AddressPage({
         <Spinner />
       ) : (
         <>
+          <HoldingsCards address={qorAddress} />
+          {!moduleLabel(qorAddress) && <ProtectionCard address={qorAddress} />}
           <div className={`${CARD} p-5`}>
             <div className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               One account, three representations
@@ -193,35 +197,7 @@ export default function AddressPage({
             )}
           </div>
 
-          <div className={`${CARD} p-5`}>
-            <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Recent transactions (as sender)
-            </div>
-            {txs === null ? (
-              <Spinner />
-            ) : txs.length === 0 ? (
-              <p className="py-4 text-sm text-slate-400">
-                {txsError ? `Transactions unavailable: ${txsError}` : "No indexed transactions from this account."}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-[#1a1f2e]">
-                {txs.map((t) => (
-                  <li key={t.hash} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <Link
-                      href={`/tx/${t.hash}`}
-                      className="cursor-pointer font-mono text-emerald-600 hover:underline dark:text-emerald-400"
-                    >
-                      {truncateMiddle(t.hash, 8)}
-                    </Link>
-                    <span className="truncate text-slate-500 dark:text-slate-400">
-                      {messageLabel(t)}
-                    </span>
-                    <span className="text-xs text-slate-400">{timeAgo(t.time)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <History address={qorAddress} />
         </>
       )}
     </div>

@@ -85,7 +85,7 @@ const isSearchBusy = (e: unknown) =>
 const isTxSearch = (path: string) => path.startsWith("cosmos/tx/v1beta1/txs?");
 let searchChain: Promise<unknown> = Promise.resolve();
 
-async function lcd<T>(path: string): Promise<T> {
+export async function lcd<T>(path: string): Promise<T> {
   if (!isTxSearch(path)) return lcdOnce<T>(path);
   const run = searchChain.then(async () => {
     for (let attempt = 0; ; attempt++) {
@@ -330,6 +330,8 @@ const PQC_KEY_MGMT_TYPES = [
   "/qorechain.pqc.v1.MsgRotatePQCKey",
 ];
 
+export const isPqcKeyType = (typeUrl: string) => PQC_KEY_MGMT_TYPES.includes(typeUrl);
+
 export function isPqcKeyManagement(tx: TxSummary): boolean {
   return tx.messageTypes.some((m) => PQC_KEY_MGMT_TYPES.includes(m.typeUrl));
 }
@@ -376,11 +378,12 @@ export async function fetchTx(hash: string): Promise<TxSummary> {
 export async function fetchTxs(
   query: string,
   limit = 15,
+  page = 1,
 ): Promise<TxSummary[]> {
   // The Cosmos tx service honours the top-level `limit` param; `pagination.limit`
   // is ignored here and returns a full 100-tx page, so we must use `limit`.
   const r = await searchNewest<LcdTxList>(query, limit, (q) =>
-    `cosmos/tx/v1beta1/txs?query=${encodeURIComponent(q)}&order_by=ORDER_BY_DESC&limit=${limit}`,
+    `cosmos/tx/v1beta1/txs?query=${encodeURIComponent(q)}&order_by=ORDER_BY_DESC&limit=${limit}${page > 1 ? `&page=${page}` : ""}`,
   );
   const txs = (r.tx_responses ?? []).slice(0, limit);
   return txs.map((resp, i) =>

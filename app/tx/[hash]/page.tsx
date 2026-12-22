@@ -1,4 +1,4 @@
-///// Date : 2026-07-02 | Changes : Rich tx detail — token movements, typed messages, quantum-security card, events | Who : Liviu Epure
+///// Date : 2026-12-22 | Changes : Tx page — plain-language summary, reason and next step for failures | Who : Liviu Epure
 "use client";
 
 import { use, useEffect, useState } from "react";
@@ -29,6 +29,7 @@ import { aqorToUqor, chargedFeeUqor, formatQor, timeAgo, truncateMiddle } from "
 // x/auth fee_collector module account (lib/modules.ts labels it).
 const FEE_COLLECTOR = "qor17xpfvakm2amg962yls6f84z3kell8c5lyj5r7l";
 import { CARD, CopyValue, ErrorBanner, FactRow, Spinner } from "@/components/ui";
+import { ExplainedMessages, FailureReason } from "@/components/Explained";
 import { Stepper } from "@/components/Pager";
 import { OtherNetworkHint } from "@/components/OtherNetworkHint";
 
@@ -193,6 +194,7 @@ export default function TxPage({
 
       {tx && (
         <>
+          <Summary tx={tx} />
           <Overview tx={tx} />
           <TokenMovements tx={tx} />
           <Messages tx={tx} />
@@ -207,6 +209,48 @@ export default function TxPage({
             </pre>
           </details>
         </>
+      )}
+    </div>
+  );
+}
+
+/** Prefilled check for a failed plain transfer, so it can be corrected and tried. */
+function retryHref(tx: TxSummary): string | null {
+  const m = tx.messagesFull[0];
+  if (tx.messageCount !== 1 || m?.["@type"] !== "/cosmos.bank.v1beta1.MsgSend") return null;
+  const c = m.amount as Array<{ denom: string; amount: string }>;
+  if (c?.length !== 1 || c[0].denom !== "uqor") return null;
+  const p = c[0].amount.padStart(7, "0");
+  return `/tools/check?${new URLSearchParams({
+    action: "send",
+    from: String(m.from_address),
+    to: String(m.to_address),
+    amount: `${p.slice(0, -6)}.${p.slice(-6)}`.replace(/\.?0+$/, ""),
+  })}`;
+}
+
+function Summary({ tx }: { tx: TxSummary }) {
+  const failed = tx.code !== 0;
+  const refused = tx.executionFailure;
+  // EVM calls that revert keep code 0; the chain reports them in an event.
+  const evmError = tx.events
+    .filter((e) => e.type === "ethereum_tx")
+    .flatMap((e) => e.attributes)
+    .find((a) => a.key === "ethereumTxFailed")?.value;
+  const log = failed ? tx.rawLog : refused ? refused.reason || "the authorised execution was refused" : evmError;
+  const retry = failed ? retryHref(tx) : null;
+  return (
+    <div className={`${CARD} p-5`}>
+      {log !== undefined && (
+        <p className="mb-2 text-sm font-semibold text-red-500">This did not happen. The transaction was included, but it failed:</p>
+      )}
+      <ExplainedMessages messages={tx.messagesFull} total={tx.messageCount} />
+      {log !== undefined && (
+        <div className="mt-4 border-t border-slate-100 pt-4 dark:border-[#1a1f2e]">
+          <FailureReason log={log} />
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">The network fee is still paid for a failed transaction.</p>
+          {retry && <Link href={retry} className="mt-2 inline-block cursor-pointer text-sm font-medium text-emerald-600 hover:underline dark:text-emerald-400">Check it again before you retry</Link>}
+        </div>
       )}
     </div>
   );
@@ -237,11 +281,6 @@ function Overview({ tx }: { tx: TxSummary }) {
             The transaction was included, but the authorised {tx.executionFailure.lane || "account"} execution was refused
             {tx.executionFailure.reason ? `: ${tx.executionFailure.reason}` : ""}. Nothing moved and the signature&apos;s nonce is used up.
           </span>
-        </FactRow>
-      )}
-      {tx.code !== 0 && tx.rawLog && (
-        <FactRow label="Error log">
-          <span className="text-xs text-red-500">{tx.rawLog.slice(0, 200)}</span>
         </FactRow>
       )}
       <FactRow label="Block">

@@ -73,6 +73,14 @@ function NetworkSwitcher() {
   );
 }
 
+const NAV = [
+  { href: "/blocks", label: "Blocks" },
+  { href: "/txs", label: "Transactions" },
+  { href: "/validators", label: "Validators" },
+  { href: "/governance", label: "Governance" },
+  { href: "/tools", label: "Tools" },
+];
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const { network } = useNetwork();
 
@@ -86,21 +94,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
             alt="QoreChain"
             className="h-8 w-8"
           />
-          <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
+          <span className="hidden text-lg font-semibold tracking-tight min-[420px]:inline text-slate-900 dark:text-white">
             QoreChain
-            <span className="ml-2 rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            <span className="ml-2 hidden rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 sm:inline">
               Explorer
             </span>
           </span>
         </Link>
         {/* Internal nav: before this, /blocks, /txs and /validators existed but
             were reachable only from the home page. */}
-        <nav className="hidden items-center gap-1 md:flex">
-          {[
-            { href: "/blocks", label: "Blocks" },
-            { href: "/txs", label: "Transactions" },
-            { href: "/validators", label: "Validators" },
-          ].map((item) => (
+        <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
+          {NAV.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -123,14 +127,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </a>
           <a
             href={DASHBOARD_ORIGIN}
+            aria-label="Dashboard"
             target="_blank"
             rel="noopener noreferrer"
             className="cursor-pointer flex items-center gap-1.5 rounded-lg bg-black px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
           >
-            Dashboard <ExternalLink className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Dashboard</span> <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
       </header>
+      <nav aria-label="Main" className="flex gap-1 overflow-x-auto border-b border-black/10 bg-white px-2 py-1 dark:border-white/10 dark:bg-[#121320] xl:hidden">
+        {NAV.map((item) => (
+          <Link key={item.href} href={item.href} className="shrink-0 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300">
+            {item.label}
+          </Link>
+        ))}
+      </nav>
 
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
 

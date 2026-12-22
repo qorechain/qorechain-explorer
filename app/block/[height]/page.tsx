@@ -1,4 +1,4 @@
-///// Date : 2026-07-02 | Changes : Block detail page | Who : Liviu Epure
+///// Date : 2026-12-22 | Changes : Proposer shown by validator name, linked to its page | Who : Liviu Epure
 "use client";
 
 import { use, useEffect, useState } from "react";
@@ -7,6 +7,7 @@ import Link from "@/components/NetLink";
 import {
   fetchBlock,
   fetchLatestBlock,
+  fetchProposer,
   txHashFromBase64,
   type BlockSummary,
 } from "@/lib/chain";
@@ -27,16 +28,21 @@ export default function BlockPage({
   // The chain tip, so "next block" stops at the newest block instead of walking
   // into heights that do not exist yet.
   const [tip, setTip] = useState<number | null>(null);
+  const [proposer, setProposer] = useState<{ operatorAddress: string; moniker: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setBlock(null);
     setError(null);
     setTxHashes(null);
+    setProposer(null);
     fetchBlock(height)
       .then(async (b) => {
         if (cancelled) return;
         setBlock(b);
+        fetchProposer(b.proposer)
+          .then((p) => !cancelled && setProposer(p))
+          .catch(() => !cancelled && setProposer(null));
         const hashes = await Promise.all(b.rawTxs.map(txHashFromBase64));
         if (!cancelled) setTxHashes(hashes);
       })
@@ -88,7 +94,17 @@ export default function BlockPage({
               </span>
             </FactRow>
             <FactRow label="Proposer">
-              <CopyValue value={block.proposer} display={truncateMiddle(block.proposer, 12)} />
+              {proposer ? (
+                <Link
+                  href={`/validator/${proposer.operatorAddress}`}
+                  className="cursor-pointer font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                  title={block.proposer}
+                >
+                  {proposer.moniker}
+                </Link>
+              ) : (
+                <CopyValue value={block.proposer} display={truncateMiddle(block.proposer, 12)} />
+              )}
             </FactRow>
             <FactRow label="Transactions">
               <span className="text-slate-700 dark:text-slate-300">{block.txCount}</span>

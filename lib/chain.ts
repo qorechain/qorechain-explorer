@@ -6,6 +6,8 @@
  * @file lib/chain.ts
  */
 
+import { proposerIndex } from "@/lib/consensus";
+
 export interface ChainStatus {
   ok: boolean;
   chainId?: string;
@@ -795,6 +797,30 @@ export async function fetchValidators(): Promise<ValidatorSummary[]> {
       details: v.description.details,
     }))
     .sort((a, b) => (BigInt(b.tokens) > BigInt(a.tokens) ? 1 : -1));
+}
+
+/**
+ * Validator behind a block's proposer address (base64 consensus address from
+ * the header), or null if it is not in the current validator set.
+ */
+export async function fetchProposer(
+  proposerB64: string,
+): Promise<{ operatorAddress: string; moniker: string } | null> {
+  const r = await lcd<{
+    validators: Array<{
+      operator_address: string;
+      description: { moniker: string };
+      consensus_pubkey: { "@type"?: string; key?: string } | null;
+    }>;
+  }>("cosmos/staking/v1beta1/validators?pagination.limit=200");
+  const index = await proposerIndex(
+    (r.validators ?? []).map((v) => ({
+      operatorAddress: v.operator_address,
+      moniker: v.description.moniker,
+      consensusPubkey: v.consensus_pubkey,
+    })),
+  );
+  return index.get(proposerB64) ?? null;
 }
 
 export async function fetchSupply(): Promise<string> {

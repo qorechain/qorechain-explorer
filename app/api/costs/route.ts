@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { ACTIONS, costRow, type ActionKind, type CostRow, type CostSample } from "@/lib/costSample";
+import { txStatus } from "@/lib/txStatus";
 import { chargedFeeUqor } from "@/lib/format";
 import { getNetwork, networkIdFrom, type NetworkId } from "@/lib/registry";
 
@@ -46,7 +47,7 @@ async function sample(rest: string, kind: ActionKind, sinceHeight: number): Prom
   const out: CostSample[] = [];
   (list.tx_responses ?? []).forEach((r, i) => {
     const tx = list.txs?.[i];
-    if (r.code !== 0 || (tx?.body?.messages?.length ?? 0) !== 1) return;
+    if (tx?.body?.messages?.length !== 1 || !txStatus(r).ok) return;
     const amounts = tx?.auth_info?.fee?.amount ?? [];
     const evm = amounts.some((x) => x.denom === "aqor");
     const fee = evm

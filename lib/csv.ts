@@ -1,5 +1,7 @@
 /** Account history as CSV. Pure, so it can be tested. */
 
+import type { TxEvent } from "./chain";
+import { txStatus } from "./txStatus.ts";
 import { explainMessages } from "./explain.ts";
 
 export interface CsvTx {
@@ -7,6 +9,7 @@ export interface CsvTx {
   height: string;
   time: string;
   code: number;
+  events?: TxEvent[];
   messagesFull: Array<Record<string, unknown>>;
   messageCount: number;
   feeAmounts: Array<{ denom: string; amount: string }>;
@@ -26,10 +29,11 @@ const qor = (u: bigint) => {
 
 export function toCsv(txs: CsvTx[], addr: string): string {
   const rows = txs.map((t) => {
+    const { ok } = txStatus(t);
     let out = 0n;
     let inn = 0n;
     for (const m of t.messagesFull) {
-      if (t.code !== 0 || m["@type"] !== "/cosmos.bank.v1beta1.MsgSend") continue;
+      if (!ok || m["@type"] !== "/cosmos.bank.v1beta1.MsgSend") continue;
       for (const c of (m.amount as Array<{ denom: string; amount: string }>) ?? []) {
         if (c.denom !== "uqor") continue;
         if (m.from_address === addr) out += BigInt(c.amount);
@@ -41,7 +45,7 @@ export function toCsv(txs: CsvTx[], addr: string): string {
     const mine = Object.entries(t.messagesFull[0] ?? {}).some(([k, v]) => /^(from_address|sender|delegator_address|voter|operator|proposer|holder|granter|depositor)$/.test(k) && v === addr);
     const fee = mine ? t.feeAmounts.find((f) => f.denom === "uqor") : undefined;
     return [
-      t.time, t.hash, t.height, t.code === 0 ? "success" : "failed", what,
+      t.time, t.hash, t.height, ok ? "success" : "failed", what,
       out ? qor(out) : "", inn ? qor(inn) : "", fee ? qor(BigInt(fee.amount)) : "", t.memo,
     ].map(cell).join(",");
   });

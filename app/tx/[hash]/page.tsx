@@ -230,15 +230,8 @@ function retryHref(tx: TxSummary): string | null {
 }
 
 function Summary({ tx }: { tx: TxSummary }) {
-  const failed = tx.code !== 0;
-  const refused = tx.executionFailure;
-  // EVM calls that revert keep code 0; the chain reports them in an event.
-  const evmError = tx.events
-    .filter((e) => e.type === "ethereum_tx")
-    .flatMap((e) => e.attributes)
-    .find((a) => a.key === "ethereumTxFailed")?.value;
-  const log = failed ? tx.rawLog : refused ? refused.reason || "the authorised execution was refused" : evmError;
-  const retry = failed ? retryHref(tx) : null;
+  const log = txStatus(tx).reason;
+  const retry = tx.code !== 0 ? retryHref(tx) : null;
   return (
     <div className={`${CARD} p-5`}>
       {log !== undefined && (
@@ -257,6 +250,7 @@ function Summary({ tx }: { tx: TxSummary }) {
 }
 
 function Overview({ tx }: { tx: TxSummary }) {
+  const status = txStatus(tx);
   const gasPct =
     Number(tx.gasWanted) > 0 ? (Number(tx.gasUsed) / Number(tx.gasWanted)) * 100 : 0;
   return (
@@ -267,19 +261,19 @@ function Overview({ tx }: { tx: TxSummary }) {
       <FactRow label="Status">
         <span
           className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
-            txStatus(tx).ok
+            status.ok
               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
               : "bg-red-500/10 text-red-500"
           }`}
         >
-          {txStatus(tx).label}
+          {status.label}
         </span>
       </FactRow>
-      {tx.executionFailure && (
+      {status.refused && (
         <FactRow label="Execution">
           <span className="text-xs text-red-500">
-            The transaction was included, but the authorised {tx.executionFailure.lane || "account"} execution was refused
-            {tx.executionFailure.reason ? `: ${tx.executionFailure.reason}` : ""}. Nothing moved and the signature&apos;s nonce is used up.
+            The transaction was included, but the authorised {status.refused.lane || "account"} execution was refused
+            {status.refused.reason ? `: ${status.refused.reason}` : ""}. Nothing moved and the signature&apos;s nonce is used up.
           </span>
         </FactRow>
       )}

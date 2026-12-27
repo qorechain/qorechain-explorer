@@ -6,7 +6,7 @@
  * @file lib/chain.ts
  */
 
-import { proposerIndex } from "@/lib/consensus";
+import { proposerIndex } from "./consensus.ts";
 
 export interface ChainStatus {
   ok: boolean;
@@ -51,10 +51,6 @@ export interface TxSummary {
   time: string;
   code: number;
   rawLog: string;
-  /** Chain v3.2.8: an authorised authenticator execution (MsgExecuteCosmos /
-   *  MsgExecuteEVM) that failed still has code 0; the chain emits
-   *  abstractaccount_execution_failed with the reason and burns the nonce. */
-  executionFailure: { reason: string; lane: string; account: string } | null;
   messages: Array<{ type: string }>;
   /** Every message in the tx. Lists receive only the first few messages
    *  (lib/slimTxList.ts), so counts come from here, not messages.length. */
@@ -211,19 +207,7 @@ export function base64ByteLength(b64: string): number {
   return Math.floor((s.length * 3) / 4) - padding;
 }
 
-function executionFailureOf(events: TxEvent[]): TxSummary["executionFailure"] {
-  const e = events.find((x) => x.type === "abstractaccount_execution_failed");
-  if (!e) return null;
-  const get = (k: string) => e.attributes.find((a) => a.key === k)?.value ?? "";
-  return { reason: get("reason"), lane: get("lane"), account: get("account") };
-}
-
-/** One status for every view: chain code first, then a refused execution. */
-export function txStatus(tx: Pick<TxSummary, "code" | "executionFailure">): { ok: boolean; label: string; short: string } {
-  if (tx.code !== 0) return { ok: false, label: `failed (code ${tx.code})`, short: `code ${tx.code}` };
-  if (tx.executionFailure) return { ok: false, label: "execution failed", short: "exec failed" };
-  return { ok: true, label: "success", short: "success" };
-}
+export { txStatus } from "./txStatus.ts";
 
 const shortType = (typeUrl: string) => typeUrl.split(".").pop() ?? typeUrl;
 
@@ -270,7 +254,6 @@ function toTxSummary(r: LcdTxResponse): TxSummary {
     time: r.tx_response.timestamp,
     code: r.tx_response.code,
     rawLog: r.tx_response.raw_log ?? "",
-    executionFailure: executionFailureOf(events),
     messages: (r.tx.body.messages ?? []).map((m) => ({
       type: shortType(m["@type"]),
     })),

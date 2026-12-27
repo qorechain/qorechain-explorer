@@ -11,7 +11,7 @@
  *  - the first LIST_MESSAGES_KEPT messages, plus message_count and
  *    message_type_counts computed over ALL messages (so the list can say
  *    "MsgSend ×250" and the security shield still sees every message type);
- *  - only the events the list views read (refused executions, the EVM
+ *  - only the events the list views read (refusals, EVM failures, the EVM
  *    post-quantum window, PQC verification);
  * and drops tx_response.tx (a duplicate of txs[i]) and tx_response.logs.
  *
@@ -65,7 +65,12 @@ function slimResponse(resp: unknown): unknown {
   void _dup;
   void _logs;
   if (Array.isArray(r.events)) {
-    r.events = (r.events as Json[]).filter((e) => LIST_EVENT_TYPES.has(String(e?.type)));
+    r.events = (r.events as Json[]).flatMap((e) => {
+      if (LIST_EVENT_TYPES.has(String(e?.type))) return [e];
+      if (e?.type !== "ethereum_tx" || !Array.isArray(e.attributes)) return [];
+      const attributes = e.attributes.filter((a) => a?.key === "ethereumTxFailed" || a?.key === "msg_index");
+      return attributes.some((a) => a.key === "ethereumTxFailed") ? [{ type: e.type, attributes }] : [];
+    });
   }
   if (typeof r.raw_log === "string" && r.raw_log.length > RAW_LOG_MAX) {
     r.raw_log = r.raw_log.slice(0, RAW_LOG_MAX) + "…";
